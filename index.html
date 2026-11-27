@@ -3,27 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>KevinShort - Private Static Shortlink</title>
+    <title>KevinShort - Private .mp4 Shortener</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
         body { font-family: 'Inter', sans-serif; }
-        /* Custom Scrollbar */
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #111827; }
         ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
-        ::-webkit-scrollbar-thumb:hover { background: #4B5563; }
     </style>
 </head>
 <body class="bg-gray-950 text-gray-100 min-h-screen flex flex-col">
-
-    <!-- REDIRECT OVERLAY (Muncul saat pengunjung membuka shortlink) -->
-    <div id="redirect-screen" class="hidden fixed inset-0 bg-gray-950 z-50 flex flex-col items-center justify-center p-4 text-center">
-        <div class="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <h2 class="text-xl font-semibold text-white mb-2">Mengalihkan tujuan...</h2>
-        <p id="redirect-target" class="text-sm text-gray-400 max-w-md truncate"></p>
-    </div>
 
     <!-- LOGIN SCREEN -->
     <div id="login-screen" class="flex-1 flex items-center justify-center p-4">
@@ -41,8 +32,8 @@
                     <input type="password" id="password-input" placeholder="Password..." required
                         class="w-full px-4 py-3 bg-gray-950 border border-gray-800 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 transition">
                 </div>
-                <p id="login-error" class="text-red-400 text-xs hidden">Password salah! Coba lagi.</p>
-                <button type="submit" 
+                <p id="login-error" class="text-red-400 text-xs hidden">Password salah!</p>
+                <button type="submit" id="login-btn"
                     class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl transition shadow-lg shadow-indigo-600/20">
                     Masuk Dashboard
                 </button>
@@ -61,22 +52,24 @@
                 </div>
                 <div>
                     <h1 class="text-xl font-bold text-white">KevinShort</h1>
-                    <p class="text-xs text-gray-400">Static Serverless Shortener</p>
+                    <p class="text-xs text-gray-400">Format: <span class="text-indigo-400 font-mono" id="domain-preview">domain.com/kodeacak.mp4</span></p>
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <button onclick="exportData()" title="Backup JSON" class="flex items-center gap-1.5 px-3 py-2 bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg text-xs font-medium text-gray-300 transition">
-                    <i data-lucide="download" class="w-4 h-4"></i> Backup
+                <button onclick="fetchLinks()" title="Refresh Data" class="flex items-center gap-1.5 px-3 py-2 bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg text-xs font-medium text-gray-300 transition">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Refresh
                 </button>
-                <label title="Restore JSON" class="cursor-pointer flex items-center gap-1.5 px-3 py-2 bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg text-xs font-medium text-gray-300 transition">
-                    <i data-lucide="upload" class="w-4 h-4"></i> Restore
-                    <input type="file" id="import-file" accept=".json" class="hidden" onchange="importData(event)">
-                </label>
                 <button onclick="logout()" class="flex items-center gap-1.5 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium text-red-400 transition">
                     <i data-lucide="log-out" class="w-4 h-4"></i> Keluar
                 </button>
             </div>
         </header>
+
+        <!-- Alert KV Warning -->
+        <div id="kv-warning" class="hidden mb-6 p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-300 flex items-center gap-3">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-red-400 shrink-0"></i>
+            <span id="kv-warning-text">KV Binding belum diatur.</span>
+        </div>
 
         <!-- Stats Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
@@ -89,7 +82,7 @@
             </div>
             <div class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
                 <div class="flex items-center justify-between text-gray-400 mb-2">
-                    <span class="text-sm font-medium">Total Klik (Lokal)</span>
+                    <span class="text-sm font-medium">Total Klik (Semua Pengunjung)</span>
                     <i data-lucide="mouse-pointer-click" class="w-4 h-4 text-emerald-400"></i>
                 </div>
                 <div id="stat-total-clicks" class="text-3xl font-bold text-white">0</div>
@@ -103,7 +96,7 @@
             </div>
         </div>
 
-        <!-- Generator Section (Tabs: Single & Bulk) -->
+        <!-- Generator Section -->
         <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 mb-8">
             <div class="flex gap-2 border-b border-gray-800 pb-4 mb-6">
                 <button id="tab-single" onclick="switchTab('single')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white transition">
@@ -118,22 +111,18 @@
             <form id="single-form" class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div class="md:col-span-2">
-                        <label class="block text-xs font-medium text-gray-400 mb-1.5">URL Tujuan (Wajib https://)</label>
-                        <input type="url" id="single-url" placeholder="https://contoh.com/halaman-panjang-sekali" required
+                        <label class="block text-xs font-medium text-gray-400 mb-1.5">URL Iklan / Affiliate Tujuan</label>
+                        <input type="url" id="single-url" placeholder="https://s.shopee.co.id/..." required
                             class="w-full px-4 py-2.5 bg-gray-950 border border-gray-800 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-gray-400 mb-1.5">Custom Alias (Opsional)</label>
-                        <input type="text" id="single-alias" placeholder="promo-hari-ini" pattern="[a-zA-Z0-9-_]+"
+                        <label class="block text-xs font-medium text-gray-400 mb-1.5">Custom Kode (Opsional, otomatis .mp4)</label>
+                        <input type="text" id="single-alias" placeholder="video1" pattern="[a-zA-Z0-9-_.]+"
                             class="w-full px-4 py-2.5 bg-gray-950 border border-gray-800 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500">
                     </div>
                 </div>
-                <div class="flex items-center justify-between pt-2">
-                    <label class="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
-                        <input type="checkbox" id="single-portable" checked class="rounded bg-gray-950 border-gray-700 text-indigo-600 focus:ring-0">
-                        <span>Mode Lintas Perangkat (Bisa dibuka di HP/Device lain tanpa server)</span>
-                    </label>
-                    <button type="submit" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl transition flex items-center gap-2">
+                <div class="flex justify-end pt-2">
+                    <button type="submit" id="btn-submit-single" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl transition flex items-center gap-2">
                         <i data-lucide="wand-2" class="w-4 h-4"></i> Buat Shortlink
                     </button>
                 </div>
@@ -144,17 +133,13 @@
                 <div>
                     <div class="flex justify-between items-center mb-1.5">
                         <label class="text-xs font-medium text-gray-400">Masukkan banyak URL (1 baris = 1 URL)</label>
-                        <span class="text-xs text-gray-500">Format opsional: <code class="text-indigo-400">https://url.com | alias</code></span>
+                        <span class="text-xs text-gray-500">Format opsional: <code class="text-indigo-400">https://url.com | kode</code></span>
                     </div>
-                    <textarea id="bulk-urls" rows="5" placeholder="https://google.com&#10;https://youtube.com | yt-ku&#10;https://github.com" required
+                    <textarea id="bulk-urls" rows="5" placeholder="https://s.shopee.co.id/produk1&#10;https://s.shopee.co.id/produk2 | promo&#10;https://s.shopee.co.id/produk3" required
                         class="w-full p-4 bg-gray-950 border border-gray-800 rounded-xl text-sm text-white font-mono focus:outline-none focus:border-indigo-500"></textarea>
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-4">
-                    <label class="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
-                        <input type="checkbox" id="bulk-portable" checked class="rounded bg-gray-950 border-gray-700 text-indigo-600 focus:ring-0">
-                        <span>Mode Lintas Perangkat (Portable Hash)</span>
-                    </label>
-                    <button type="submit" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl transition flex items-center gap-2">
+                <div class="flex justify-end">
+                    <button type="submit" id="btn-submit-bulk" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl transition flex items-center gap-2">
                         <i data-lucide="layers" class="w-4 h-4"></i> Generate Semua
                     </button>
                 </div>
@@ -164,7 +149,7 @@
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-semibold text-emerald-400">Hasil Bulk Shortlink:</span>
                         <button type="button" onclick="copyBulkResult()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition">
-                            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Semua Hasil Bulk
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Link Bulk
                         </button>
                     </div>
                     <textarea id="bulk-output" rows="4" readonly
@@ -173,21 +158,21 @@
             </form>
         </div>
 
-        <!-- Links Table & Bulk Actions -->
+        <!-- Links Table -->
         <div class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden flex-1 flex flex-col">
             <div class="p-5 border-b border-gray-800 flex flex-wrap items-center justify-between gap-4">
                 <div class="flex items-center gap-3">
-                    <h2 class="font-semibold text-white">Daftar Link Tersimpan</h2>
+                    <h2 class="font-semibold text-white">Daftar Shortlink Aktif</h2>
                     <span id="selected-count" class="hidden px-2.5 py-0.5 bg-indigo-500/20 text-indigo-300 text-xs rounded-full font-medium">0 dipilih</span>
                 </div>
-                <div class="flex items-center gap-2">
-                    <input type="text" id="search-input" onkeyup="renderTable()" placeholder="Cari link..." 
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="text" id="search-input" onkeyup="renderTable()" placeholder="Cari kode atau URL..." 
                         class="px-3 py-1.5 bg-gray-950 border border-gray-800 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500">
                     <button onclick="copySelectedBulk()" id="btn-copy-selected" class="hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium rounded-lg flex items-center gap-1.5 transition">
                         <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Terpilih
                     </button>
                     <button onclick="copyAllLinks()" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-medium rounded-lg flex items-center gap-1.5 transition">
-                        <i data-lucide="copy-check" class="w-3.5 h-3.5"></i> Copy Semua Link
+                        <i data-lucide="copy-check" class="w-3.5 h-3.5"></i> Copy Link Bulk (Semua)
                     </button>
                 </div>
             </div>
@@ -199,102 +184,51 @@
                             <th class="p-4 w-10">
                                 <input type="checkbox" id="select-all" onchange="toggleSelectAll(this)" class="rounded bg-gray-950 border-gray-700 text-indigo-600">
                             </th>
-                            <th class="p-4 font-medium">Shortlink</th>
+                            <th class="p-4 font-medium">Shortlink (.mp4)</th>
                             <th class="p-4 font-medium">URL Tujuan</th>
                             <th class="p-4 font-medium text-center">Klik</th>
                             <th class="p-4 font-medium">Dibuat</th>
                             <th class="p-4 font-medium text-right">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody id="links-tbody" class="divide-y divide-gray-800/60 text-sm">
-                        <!-- Data dirender via JS -->
-                    </tbody>
+                    <tbody id="links-tbody" class="divide-y divide-gray-800/60 text-sm"></tbody>
                 </table>
             </div>
             <div id="empty-state" class="hidden p-12 text-center text-gray-500 text-sm">
-                Belum ada shortlink yang dibuat. Mulai buat di atas!
+                Belum ada shortlink yang dibuat.
             </div>
         </div>
     </div>
 
-    <!-- TOAST NOTIFICATION -->
+    <!-- TOAST -->
     <div id="toast" class="fixed bottom-5 right-5 bg-gray-800 border border-gray-700 text-white px-4 py-3 rounded-xl shadow-2xl text-sm flex items-center gap-2.5 transform translate-y-20 opacity-0 transition-all duration-300 z-50">
         <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
         <span id="toast-msg">Berhasil disalin!</span>
     </div>
 
     <script>
-        // ================= KONFIGURASI =================
         const AUTH_PASS = "kevin134";
-        const STORAGE_KEY = "kevinshort_links_v1";
-        const SESSION_KEY = "kevinshort_auth";
+        const SESSION_KEY = "kevinshort_token";
+        let cachedLinks = [];
 
-        // ================= CEK REDIRECT SAAT HALAMAN DIBUKA =================
-        (function handleRedirect() {
-            const hash = window.location.hash;
-            if (!hash || hash.length <= 1) return;
-
-            const code = decodeURIComponent(hash.substring(1));
-            const links = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-            
-            // 1. Cek apakah ada di localStorage (untuk custom alias di device yang sama)
-            const localMatch = links.find(l => l.code === code);
-            if (localMatch) {
-                localMatch.clicks = (localMatch.clicks || 0) + 1;
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(links));
-                triggerRedirect(localMatch.url);
-                return;
-            }
-
-            // 2. Cek apakah ini Portable Link (format: alias~base64url atau p~base64url)
-            if (code.includes("~")) {
-                try {
-                    const encodedPart = code.split("~").pop();
-                    // Restore base64 standard chars
-                    let b64 = encodedPart.replace(/-/g, '+').replace(/_/g, '/');
-                    while (b64.length % 4) b64 += '=';
-                    const decodedUrl = decodeURIComponent(escape(atob(b64)));
-                    
-                    if (decodedUrl.startsWith("http://") || decodedUrl.startsWith("https://")) {
-                        // Catat klik jika kebetulan dibuka di browser pembuat
-                        const idx = links.findIndex(l => l.code === code);
-                        if (idx !== -1) {
-                            links[idx].clicks = (links[idx].clicks || 0) + 1;
-                            localStorage.setItem(STORAGE_KEY, JSON.stringify(links));
-                        }
-                        triggerRedirect(decodedUrl);
-                        return;
-                    }
-                } catch (e) {
-                    console.error("Invalid portable link");
-                }
-            }
-        })();
-
-        function triggerRedirect(url) {
-            document.getElementById("login-screen").classList.add("hidden");
-            document.getElementById("dashboard-screen").classList.add("hidden");
-            document.getElementById("redirect-screen").classList.remove("hidden");
-            document.getElementById("redirect-target").textContent = url;
-            setTimeout(() => {
-                window.location.replace(url);
-            }, 300);
+        function getToken() {
+            return sessionStorage.getItem(SESSION_KEY) || "";
         }
 
-        // ================= SISTEM LOGIN =================
         function checkAuth() {
-            if (sessionStorage.getItem(SESSION_KEY) === "true") {
+            if (getToken() === AUTH_PASS) {
                 document.getElementById("login-screen").classList.add("hidden");
                 document.getElementById("dashboard-screen").classList.remove("hidden");
-                renderTable();
+                document.getElementById("domain-preview").textContent = `${window.location.host}/kodeacak.mp4`;
+                fetchLinks();
             }
         }
 
-        document.getElementById("login-form").addEventListener("submit", function(e) {
+        document.getElementById("login-form").addEventListener("submit", async function(e) {
             e.preventDefault();
-            const input = document.getElementById("password-input").value;
-            if (input === AUTH_PASS) {
-                sessionStorage.setItem(SESSION_KEY, "true");
+            const pass = document.getElementById("password-input").value;
+            if (pass === AUTH_PASS) {
+                sessionStorage.setItem(SESSION_KEY, pass);
                 document.getElementById("login-error").classList.add("hidden");
                 checkAuth();
             } else {
@@ -307,37 +241,43 @@
             location.reload();
         }
 
-        // ================= HELPER GENERATOR =================
-        function getBaseUrl() {
-            return window.location.origin + window.location.pathname;
+        // ================= API CALLS KE CLOUDFLARE KV =================
+        async function fetchLinks() {
+            try {
+                const res = await fetch("/api/links", {
+                    headers: { "Authorization": `Bearer ${getToken()}` }
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    document.getElementById("kv-warning").classList.remove("hidden");
+                    document.getElementById("kv-warning-text").textContent = data.error || "Gagal memuat data KV.";
+                    return;
+                }
+                document.getElementById("kv-warning").classList.add("hidden");
+                cachedLinks = data;
+                renderTable();
+            } catch (err) {
+                showToast("Gagal terhubung ke server", true);
+            }
         }
 
         function generateRandomCode(len = 5) {
-            const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
             let res = "";
-            for (let i = 0; i < len; i++) res += chars.charAt(Math.floor(Math.random() * chars.length));
+            for (let i = 0; i < len; i++) {
+                res += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
             return res;
         }
 
-        function encodePortable(url, customAlias = "") {
-            const b64 = btoa(unescape(encodeURIComponent(url)))
-                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-            const prefix = customAlias ? customAlias : generateRandomCode(4);
-            return `${prefix}~${b64}`;
+        function formatSlug(rawAlias) {
+            const base = rawAlias ? rawAlias.replace(/\.mp4$/i, "").trim() : generateRandomCode(5);
+            return `${base}.mp4`;
         }
 
-        function getLinks() {
-            return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        }
-
-        function saveLinks(links) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(links));
-            renderTable();
-        }
-
-        // ================= SINGLE & BULK SUBMIT =================
+        // ================= FORM HANDLERS =================
         function switchTab(tab) {
-            const isSingle = tab === 'single';
+            const isSingle = tab === "single";
             document.getElementById("single-form").classList.toggle("hidden", !isSingle);
             document.getElementById("bulk-form").classList.toggle("hidden", isSingle);
             
@@ -349,45 +289,45 @@
                 : "px-4 py-2 rounded-lg text-sm font-semibold text-gray-400 hover:text-white hover:bg-gray-800 transition";
         }
 
-        document.getElementById("single-form").addEventListener("submit", function(e) {
+        document.getElementById("single-form").addEventListener("submit", async function(e) {
             e.preventDefault();
+            const btn = document.getElementById("btn-submit-single");
+            btn.disabled = true;
+
             const url = document.getElementById("single-url").value.trim();
             const alias = document.getElementById("single-alias").value.trim();
-            const isPortable = document.getElementById("single-portable").checked;
+            const slug = formatSlug(alias);
 
-            const links = getLinks();
-            let code = alias || generateRandomCode(5);
-
-            if (isPortable) {
-                code = encodePortable(url, alias);
-            } else if (links.some(l => l.code === code)) {
-                showToast("Alias sudah dipakai!", true);
-                return;
+            try {
+                const res = await fetch("/api/links", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${getToken()}`
+                    },
+                    body: JSON.stringify({ slug, url, overwrite: Boolean(alias) })
+                });
+                const data = await res.json();
+                if (res.ok && data.created.length > 0) {
+                    const fullShort = `${window.location.origin}/${data.created[0].slug}`;
+                    copyText(fullShort, "Shortlink dibuat & disalin!");
+                    this.reset();
+                    await fetchLinks();
+                } else {
+                    showToast(data.error || "Gagal membuat link", true);
+                }
+            } finally {
+                btn.disabled = false;
             }
-
-            const newEntry = {
-                id: Date.now().toString(),
-                code: code,
-                url: url,
-                clicks: 0,
-                createdAt: new Date().toLocaleDateString("id-ID", { day: '2-digit', month: 'short', year: 'numeric' })
-            };
-
-            links.unshift(newEntry);
-            saveLinks(links);
-            
-            const fullShort = `${getBaseUrl()}#${code}`;
-            copyText(fullShort, "Shortlink dibuat & disalin!");
-            this.reset();
-            document.getElementById("single-portable").checked = true;
         });
 
-        document.getElementById("bulk-form").addEventListener("submit", function(e) {
+        document.getElementById("bulk-form").addEventListener("submit", async function(e) {
             e.preventDefault();
+            const btn = document.getElementById("btn-submit-bulk");
+            btn.disabled = true;
+
             const rawLines = document.getElementById("bulk-urls").value.split("\n");
-            const isPortable = document.getElementById("bulk-portable").checked;
-            const links = getLinks();
-            const generatedUrls = [];
+            const payload = [];
 
             rawLines.forEach(line => {
                 const trimmed = line.trim();
@@ -397,55 +337,61 @@
                 if (!urlPart.startsWith("http://") && !urlPart.startsWith("https://")) {
                     urlPart = "https://" + urlPart;
                 }
-
-                let code = aliasPart || generateRandomCode(5);
-                if (isPortable) {
-                    code = encodePortable(urlPart, aliasPart || "");
-                }
-
-                links.unshift({
-                    id: Date.now().toString() + Math.random().toString(36).substr(2, 4),
-                    code: code,
+                payload.push({
+                    slug: formatSlug(aliasPart || ""),
                     url: urlPart,
-                    clicks: 0,
-                    createdAt: new Date().toLocaleDateString("id-ID", { day: '2-digit', month: 'short', year: 'numeric' })
+                    overwrite: Boolean(aliasPart)
                 });
-
-                generatedUrls.push(`${getBaseUrl()}#${code}`);
             });
 
-            if (generatedUrls.length > 0) {
-                saveLinks(links);
-                const outputBox = document.getElementById("bulk-output");
-                outputBox.value = generatedUrls.join("\n");
-                document.getElementById("bulk-result-box").classList.remove("hidden");
-                showToast(`${generatedUrls.length} link berhasil dibuat!`);
+            if (payload.length === 0) {
+                btn.disabled = false;
+                return;
+            }
+
+            try {
+                const res = await fetch("/api/links", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${getToken()}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    const generatedUrls = data.created.map(item => `${window.location.origin}/${item.slug}`);
+                    document.getElementById("bulk-output").value = generatedUrls.join("\n");
+                    document.getElementById("bulk-result-box").classList.remove("hidden");
+                    showToast(`${generatedUrls.length} shortlink berhasil dibuat!`);
+                    await fetchLinks();
+                } else {
+                    showToast(data.error || "Gagal generate bulk", true);
+                }
+            } finally {
+                btn.disabled = false;
             }
         });
 
         // ================= RENDER TABEL & STATISTIK =================
         function renderTable() {
-            const links = getLinks();
             const query = document.getElementById("search-input").value.toLowerCase();
             const tbody = document.getElementById("links-tbody");
             const emptyState = document.getElementById("empty-state");
 
-            // Update Statistik
-            document.getElementById("stat-total-links").textContent = links.length;
-            const totalClicks = links.reduce((sum, item) => sum + (item.clicks || 0), 0);
+            document.getElementById("stat-total-links").textContent = cachedLinks.length;
+            const totalClicks = cachedLinks.reduce((sum, item) => sum + (item.clicks || 0), 0);
             document.getElementById("stat-total-clicks").textContent = totalClicks;
 
-            if (links.length > 0) {
-                const top = [...links].sort((a, b) => (b.clicks || 0) - (a.clicks || 0))[0];
-                const shortDisplay = top.code.includes("~") ? top.code.split("~")[0] : top.code;
-                document.getElementById("stat-top-link").textContent = `#${shortDisplay} (${top.clicks || 0} klik)`;
+            if (cachedLinks.length > 0) {
+                const top = [...cachedLinks].sort((a, b) => (b.clicks || 0) - (a.clicks || 0))[0];
+                document.getElementById("stat-top-link").textContent = `/${top.slug} (${top.clicks || 0} klik)`;
             } else {
                 document.getElementById("stat-top-link").textContent = "-";
             }
 
-            // Filter Pencarian
-            const filtered = links.filter(l => 
-                l.url.toLowerCase().includes(query) || l.code.toLowerCase().includes(query)
+            const filtered = cachedLinks.filter(l => 
+                l.url.toLowerCase().includes(query) || l.slug.toLowerCase().includes(query)
             );
 
             tbody.innerHTML = "";
@@ -455,12 +401,10 @@
             }
             emptyState.classList.add("hidden");
 
-            const baseUrl = getBaseUrl();
+            const origin = window.location.origin;
 
             filtered.forEach(item => {
-                const fullShort = `${baseUrl}#${item.code}`;
-                const displayCode = item.code.length > 22 ? item.code.substring(0, 22) + "..." : item.code;
-
+                const fullShort = `${origin}/${item.slug}`;
                 const tr = document.createElement("tr");
                 tr.className = "hover:bg-gray-800/40 transition";
                 tr.innerHTML = `
@@ -468,8 +412,8 @@
                         <input type="checkbox" value="${fullShort}" onchange="updateSelection()" class="row-checkbox rounded bg-gray-950 border-gray-700 text-indigo-600">
                     </td>
                     <td class="p-4 font-mono text-xs text-indigo-400">
-                        <a href="${fullShort}" target="_blank" class="hover:underline flex items-center gap-1" title="${fullShort}">
-                            #${displayCode} <i data-lucide="external-link" class="w-3 h-3"></i>
+                        <a href="${fullShort}" target="_blank" class="hover:underline flex items-center gap-1.5">
+                            /${item.slug} <i data-lucide="external-link" class="w-3 h-3"></i>
                         </a>
                     </td>
                     <td class="p-4 text-gray-300 max-w-xs truncate" title="${item.url}">
@@ -480,12 +424,12 @@
                             ${item.clicks || 0}
                         </span>
                     </td>
-                    <td class="p-4 text-xs text-gray-500">${item.createdAt}</td>
+                    <td class="p-4 text-xs text-gray-500">${item.createdAt || "-"}</td>
                     <td class="p-4 text-right space-x-1">
                         <button onclick="copyText('${fullShort}')" title="Copy Link" class="p-2 bg-gray-800 hover:bg-indigo-600 text-gray-300 hover:text-white rounded-lg transition">
                             <i data-lucide="copy" class="w-4 h-4"></i>
                         </button>
-                        <button onclick="deleteLink('${item.id}')" title="Hapus" class="p-2 bg-gray-800 hover:bg-red-600 text-gray-300 hover:text-white rounded-lg transition">
+                        <button onclick="deleteLink('${item.slug}')" title="Hapus" class="p-2 bg-gray-800 hover:bg-red-600 text-gray-300 hover:text-white rounded-lg transition">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                     </td>
@@ -497,24 +441,20 @@
             updateSelection();
         }
 
-        // ================= COPY & AKSI MASSAL =================
+        // ================= COPY & DELETE =================
         function copyText(text, customMsg = "Link berhasil disalin!") {
-            navigator.clipboard.writeText(text).then(() => {
-                showToast(customMsg);
-            });
+            navigator.clipboard.writeText(text).then(() => showToast(customMsg));
         }
 
         function copyBulkResult() {
             const text = document.getElementById("bulk-output").value;
-            if (text) copyText(text, "Semua hasil bulk disalin!");
+            if (text) copyText(text, "Hasil bulk disalin!");
         }
 
         function copyAllLinks() {
-            const links = getLinks();
-            if (links.length === 0) return showToast("Tidak ada link untuk disalin", true);
-            const baseUrl = getBaseUrl();
-            const allText = links.map(l => `${baseUrl}#${l.code}`).join("\n");
-            copyText(allText, `${links.length} link disalin ke clipboard!`);
+            if (cachedLinks.length === 0) return showToast("Belum ada link", true);
+            const origin = window.location.origin;
+            copyText(cachedLinks.map(l => `${origin}/${l.slug}`).join("\n"), `${cachedLinks.length} link disalin!`);
         }
 
         function toggleSelectAll(source) {
@@ -539,59 +479,26 @@
 
         function copySelectedBulk() {
             const checked = Array.from(document.querySelectorAll(".row-checkbox:checked")).map(cb => cb.value);
-            if (checked.length > 0) {
-                copyText(checked.join("\n"), `${checked.length} link terpilih disalin!`);
-            }
+            if (checked.length > 0) copyText(checked.join("\n"), `${checked.length} link terpilih disalin!`);
         }
 
-        function deleteLink(id) {
-            if (!confirm("Hapus link ini?")) return;
-            const links = getLinks().filter(l => l.id !== id);
-            saveLinks(links);
+        async function deleteLink(slug) {
+            if (!confirm(`Hapus shortlink /${slug}?`)) return;
+            await fetch(`/api/links?slug=${encodeURIComponent(slug)}`, {
+                method: "DELETE",
+                headers: { "Authorization": `Bearer ${getToken()}` }
+            });
             showToast("Link dihapus");
+            await fetchLinks();
         }
 
-        // ================= BACKUP & RESTORE JSON =================
-        function exportData() {
-            const data = localStorage.getItem(STORAGE_KEY) || "[]";
-            const blob = new Blob([data], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `kevinshort-backup-${new Date().toISOString().slice(0,10)}.json`;
-            a.click();
-        }
-
-        function importData(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const imported = JSON.parse(e.target.result);
-                    if (Array.isArray(imported)) {
-                        saveLinks(imported);
-                        showToast("Data berhasil di-restore!");
-                    }
-                } catch (err) {
-                    showToast("File JSON tidak valid!", true);
-                }
-            };
-            reader.readAsText(file);
-        }
-
-        // ================= TOAST UI =================
-        function showToast(msg, isError = false) {
+        function showToast(msg) {
             const toast = document.getElementById("toast");
-            const toastMsg = document.getElementById("toast-msg");
-            toastMsg.textContent = msg;
+            document.getElementById("toast-msg").textContent = msg;
             toast.classList.remove("translate-y-20", "opacity-0");
-            setTimeout(() => {
-                toast.classList.add("translate-y-20", "opacity-0");
-            }, 2500);
+            setTimeout(() => toast.classList.add("translate-y-20", "opacity-0"), 2500);
         }
 
-        // Init Icons & Auth Check
         lucide.createIcons();
         checkAuth();
     </script>
