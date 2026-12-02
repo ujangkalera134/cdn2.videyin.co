@@ -22,7 +22,7 @@ export async function onRequest(context) {
             });
         }
 
-        // GET: Ambil semua daftar link & statistik
+        // GET: Ambil semua daftar link
         if (request.method === "GET") {
             const list = await KV.list();
             const items = [];
@@ -56,7 +56,6 @@ export async function onRequest(context) {
                 const record = {
                     slug: item.slug,
                     url: item.url,
-                    clicks: 0,
                     createdAt: new Date().toLocaleDateString("id-ID", {
                         day: "2-digit",
                         month: "short",
@@ -99,14 +98,10 @@ export async function onRequest(context) {
         if (rawData) {
             try {
                 const record = JSON.parse(rawData);
-                // Tambah jumlah klik di background tanpa memperlambat redirect
-                record.clicks = (record.clicks || 0) + 1;
-                context.waitUntil(KV.put(normalizedSlug, JSON.stringify(record)));
-
-                // Redirect langsung (302) ke URL iklan/Shopee asli
+                // LANGSUNG REDIRECT TANPA UPDATE KLIK (Menghemat Kuota Write)
                 return Response.redirect(record.url, 302);
             } catch (e) {
-                // Fallback jika format lama
+                // Fallback jika format lama (berupa URL murni)
                 return Response.redirect(rawData, 302);
             }
         }
